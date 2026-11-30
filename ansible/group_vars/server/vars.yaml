@@ -1,8 +1,8 @@
 ---
+# Basically any GUI app
 excluded_roles:
   - discord
   - spotify
   - stremio
-  - prismlauncher
   - bitwarden
   - keymapp
