@@ -1,7 +1,6 @@
 ---
 linux_roles:
   - geerlingguy.docker
-  - bitwarden
   - keymapp
 
 become_roles:

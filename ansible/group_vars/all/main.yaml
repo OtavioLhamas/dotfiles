@@ -1,2 +1,3 @@
 ---
-all_roles: []
+all_roles:
+  - bitwarden
