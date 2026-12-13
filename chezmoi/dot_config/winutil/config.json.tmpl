@@ -1,0 +1,22 @@
+{{- /* Winutil headless selection config, rendered per machine from
+       .chezmoidata/winutil.yaml (gated via pkg-gate.txt). The output is the
+       flat JSON format winutil's -Config import accepts.
+
+       The JSON must be ONE line with NO leading blank line: winutil imports
+       via `Get-Content | ConvertFrom-Json`, which parses per line, and a
+       blank line makes the import fail. The last action therefore left-trims
+       ({{-) while a trailing newline stays.
+   */ -}}
+{{- $machine := dict
+     "categories" $.categories
+     "form_factor" $.form_factor
+     "desktop_environment" $.desktop_environment }}
+{{- $keys := list }}
+{{- range $entry := .winutil.tweaks }}
+{{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $entry "machine" $machine)) "1" }}
+{{-     range $key := $entry.keys }}
+{{-       $keys = append $keys $key }}
+{{-     end }}
+{{-   end }}
+{{- end }}
+{{- $keys | toJson }}

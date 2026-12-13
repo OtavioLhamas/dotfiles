@@ -1,0 +1,48 @@
+---
+# Winutil (ChrisTitusTech) headless tweaks;
+# The single data source for the rendered config (dot_config/winutil/config.json.tmpl),
+#
+# Winutil's -Config import only accepts checkbox/toggle keys (WPFTweaks*,
+# WPFToggle*, WPFFeature*, WPFInstall*, WPFAppx*);
+# Buttons and dropdowns CANNOT be driven headlessly.
+#
+# Version pinned to avoid breaking changes.
+#
+# Plain registry preferences belong to the DSC system document instead
+# (.chezmoidata/system.yaml) so `dsc config test` can verify them.
+#
+# Same gate template and tag semantics as system.yaml
+# (.chezmoitemplates/pkg-gate.txt): first matching variant wins; an entry
+# may declare categories/form_factors/desktop_environments/distros.
+#
+# Deliberately excluded (error on real machines):
+#   - WPFTweaksDisableStoreSearch — icacls-deny on store.db, which does not
+#     exist until the Store app has been launched once (fresh installs fail).
+#   - WPFTweaksRemoveOneDrive — the leftover cleanup deletes DLLs under
+#     %LOCALAPPDATA%\Microsoft\OneDrive that shell extensions (FileSyncShell)
+#     hold open in arbitrary processes; the deletion races whatever has them
+#     mapped and fails the whole run regardless of pre-killing OneDrive.
+#     Remove OneDrive manually, or re-add with upstream guarding.
+
+winutil:
+  version: "26.11.13"
+
+  tweaks:
+  # Telemetry: services (DiagTrack/WerSvc) + registry cluster + Defender
+  # sample-submission consent + PowerShell 7 telemetry optout (machine env).
+  - keys: [WPFTweaksTelemetry]
+
+  # Curated service list set to Manual/Disabled
+  # (DiagTrack, CscService, MapsBroker, StorSvc, SharedAccess).
+  - keys: [WPFTweaksServices]
+
+  # Windows AI disable+remove
+  # (Copilot/CoreAI appx, Recall, WSAIFabricSvc, Notepad AI policy).
+  - keys: [WPFTweaksWindowsAI]
+
+  # Network File System client features + nfsadmin configuration.
+  - keys: [WPFFeaturenfs]
+
+  # Edge debloat (policy registry) + force uninstall.
+  - keys: [WPFTweaksEdgeDebloat, WPFTweaksRemoveEdge]
+    categories: [personal]

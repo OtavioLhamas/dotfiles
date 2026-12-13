@@ -1,0 +1,58 @@
+# winutil config: {{ includeTemplate "dot_config/winutil/config.json.tmpl" . | sha256sum }}
+# winutil data:  {{ include ".chezmoidata/winutil.yaml" | sha256sum }}
+
+# Runs winutil (ChrisTitusTech) headlessly with the config rendered to 
+# ~/.config/winutil/config.json.
+#
+# A non-elevated apply relaunches this script via UAC once and waits.
+# The test lane's SSH session is already elevated; a cancelled UAC prompt fails loudly.
+
+$ErrorActionPreference = 'Stop'
+
+$WinutilVersion = "{{ .winutil.version }}"
+$ConfigPath = "$env:USERPROFILE\.config\winutil\config.json"
+
+function Test-Admin {
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+if (-not (Test-Path $ConfigPath)) {
+    throw "winutil config.json not found at '$ConfigPath'. Has chezmoi applied the dotfiles yet?"
+}
+
+if (-not (Test-Admin)) {
+    Write-Host "winutil needs an elevated token - relaunching this script via UAC..."
+    Start-Process `
+        -FilePath (Get-Command pwsh).Source `
+        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath) `
+        -Verb RunAs `
+        -Wait
+    return
+}
+
+$keys = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+if (-not $keys -or @($keys).Count -eq 0) {
+    Write-Host "winutil config selects no options for this machine - nothing to do."
+    return
+}
+
+$WinutilScript = "$env:TEMP\winutil-$WinutilVersion.ps1"
+if (-not (Test-Path -LiteralPath $WinutilScript)) {
+    $url = "https://github.com/ChrisTitusTech/winutil/releases/download/$WinutilVersion/winutil.ps1"
+    Write-Host "Downloading winutil $WinutilVersion..."
+    Invoke-WebRequest -Uri $url -OutFile $WinutilScript
+}
+
+Write-Host "Running winutil $WinutilVersion headlessly with $ConfigPath..."
+# Winutil's startup unconditionally calls Clear-Host, whose pwsh built-in body
+# touches $Host.UI.RawUI.CursorPosition — that throws "Invalid handle" in a
+# console-less session (the SSH lane). Dynamic scoping makes this no-op
+# override visible inside winutil's script scope; the only upstream use of
+# Clear-Host is the cosmetic startup clear, and on an interactive terminal it
+# is cosmetic anyway.
+function Clear-Host { }
+& $WinutilScript -Config $ConfigPath
+if ($LASTEXITCODE -ne 0) {
+    throw "winutil headless run failed with exit code $LASTEXITCODE (see its log under $env:LOCALAPPDATA\winutil\logs)."
+}
