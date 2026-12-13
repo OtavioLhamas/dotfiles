@@ -2,12 +2,11 @@
 # Read by .ensure-pre-requisites.sh hook via yq.
 # These must be present before mise compiles language runtimes and native tools.
 #
-# `common` also carries the bootstrap substrate: the hook needs a downloader
-# to read this file, so declaring it here keeps one source of truth for
-# machines provisioned outside the image (bare metal, VMs).
-# Requirements include the system Python Ansible uses on distros whose base
-# install does not guarantee it. Debian variants also need `python3-debian` for
-# `deb822_repository`; that module is only used by Debian-specific tasks.
+# `python3` is declared for Python-less container test images.
+# On the stock cloud images and real machines it is a no-op install.
+# Debian variants also need `python3-debian` for `deb822_repository`;
+# `arch`/`cachyos` declare `python` explicitly as the safety net
+# for custom/minimal installs whose installer omitted it.
 linux:
   common:
     - gcc
@@ -17,9 +16,13 @@ linux:
   ubuntu:
     - build-essential
     - libreadline-dev
+    - python3
+    - python3-debian
   debian:
     - build-essential
     - libreadline-dev
+    - python3
+    - python3-debian
   pop:
     - build-essential
     - libreadline-dev
@@ -27,6 +30,7 @@ linux:
     - python3-debian
   fedora:
     - readline-devel
+    - python3
   arch:
     - base-devel
     - readline
