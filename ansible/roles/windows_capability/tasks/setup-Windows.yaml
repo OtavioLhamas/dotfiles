@@ -7,8 +7,9 @@
 
       $removed = $false
 
+      # UninstallPending items are already staged for removal, but only complete at reboot
       $installed = Get-WindowsCapability -Online -ErrorAction Continue |
-        Where-Object { $_.State -notin @('NotPresent', 'Removed') } |
+        Where-Object { $_.State -notin @('NotPresent', 'Removed', 'UninstallPending') } |
         Where-Object { ($_.Name -split '~')[0] -eq $Selector }
 
       if ($installed) {
