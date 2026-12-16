@@ -41,3 +41,52 @@
       - "Total capabilities checked: {{ capability_removal_results.results | length }}"
       - "Capabilities removed: {{ capability_removal_results.results | selectattr('changed') | list | length }}"
       - "Capabilities already absent: {{ capability_removal_results.results | rejectattr('changed') | list | length }}"
+
+- name: Ensure required Windows capabilities are installed
+  ansible.windows.win_powershell:
+    # Write-Error does NOT fail a win_powershell task
+    # `error_action: stop` upgrades error records to task failures,
+    # relied on by the post-Add verification below.
+    error_action: stop
+    script: |
+      param([string]$Capability)
+
+      $cap = Get-WindowsCapability -Online -Name $Capability -ErrorAction SilentlyContinue
+      if ($cap -and [string]$cap.State -eq 'Installed') {
+        Write-Output $false
+      } else {
+        Add-WindowsCapability -Online -Name $Capability -ErrorAction Stop | Out-Null
+        $afterState = [string](Get-WindowsCapability -Online -Name $Capability -ErrorAction SilentlyContinue).State
+        if ([string]::IsNullOrWhiteSpace($afterState)) {
+          Write-Warning "post-Add state read returned empty for $Capability, so Add could not be verified (known PS 5.1 module read issue)"
+        } elseif ($afterState -ne 'Installed') {
+          Write-Error "Add of $Capability did not converge: post-state '$afterState'"
+        }
+        Write-Output $true
+      }
+    parameters:
+      Capability: "{{ capability }}"
+  loop: "{{ windows_capabilities_to_install | default([]) }}"
+  loop_control:
+    loop_var: capability
+  register: capability_install_results
+  changed_when: capability_install_results.output[0]
+  become: true
+  become_method: runas
+  become_user: "{{ ansible_facts['user_id'] }}"
+
+- name: Ensure the OpenSSH Server sshd service is Automatic and Running
+  # Required by the WSL-to-Windows Ansible path itself; only meaningful when
+  # the OpenSSH.Server capability is declared for install.
+  ansible.windows.win_service:
+    name: sshd
+    start_mode: auto
+    state: started
+  when: windows_capabilities_to_install | select('search', 'OpenSSH\.Server') | length > 0
+
+- name: Windows capabilities install summary
+  ansible.builtin.debug:
+    msg:
+      - "Total capabilities checked: {{ capability_install_results.results | default([]) | length }}"
+      - "Capabilities installed: {{ capability_install_results.results | default([]) | selectattr('changed') | list | length }}"
+      - "Capabilities already present: {{ capability_install_results.results | default([]) | rejectattr('changed') | list | length }}"

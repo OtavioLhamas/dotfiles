@@ -1,4 +1,8 @@
 ---
+windows_capabilities_to_install:
+  # The sshd service ensure below runs for OpenSSH.Server.
+  - OpenSSH.Server~~~~0.0.1.0
+
 windows_capabilities_to_remove:
   - Print.Fax.Scan
   - Language.Handwriting
