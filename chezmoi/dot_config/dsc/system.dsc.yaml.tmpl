@@ -1,0 +1,510 @@
+# yaml-language-server: $schema=https://aka.ms/dsc/schemas/v3/bundled/config/document.json
+# 
+# Registry resource facts (upstream reference, ms.date 2026-10-27; the
+# test/whatIf bullets below were only get-comparison behavior on the
+# 2026-11 VM runs — re-verify the installed DSC on the next Windows lane):
+#   - keyPath uses long hive names (HKEY_LOCAL_MACHINE\... /
+#     HKEY_CURRENT_USER\...). PS-style drive paths ("HKLM:\...") are
+#     rejected ("Invalid hive:"); short names (HKLM\) are schema-valid,
+#     but the long form is the convention here.
+#   - valueData is a typed union ({ DWord: n } / { String: s } / { QWord: q }
+#     / ExpandString / MultiString / Binary); _exist defaults to true, so
+#     missing keys/values are created.
+#   - _exist: false removes the instance: with valueName → that value;
+#     without → the whole key (subkeys included). DSC routes such a set to
+#     the resource's Delete operation (it has no setHandlesExist).
+#     Deliberately unused in this document — provisioning is additive.
+#   - It cannot manage a key's DEFAULT value (the classic context menu needs
+#     an empty one) — such tweaks use the script resource below.
+#   - The resource now implements its own test capability (ACL-aware, plus
+#     whatIf); `dsc config test` still reports inDesiredState true with
+#     differingProperties [].
+#
+# PowerShellScript resource facts (same contracts as packages.dsc.yaml):
+#   - testScript: the boolean written to output is the verdict.
+#   - setScript: ONLY error records (Write-Error) fail the resource; a
+#     bare `exit 1` is judged success.
+#   - Runs test first: test-true skips set silently.
+#   - dsc runs resource scripts with a WindowsApps CWD — force a sane,
+#     writable one before invoking external commands.
+
+$schema: https://aka.ms/dsc/schemas/v3/bundled/config/document.json
+resources:
+
+{{- $windows := .windows }}
+{{- $machine := dict
+     "categories" $.categories
+     "form_factor" $.form_factor
+     "desktop_environment" $.desktop_environment }}
+
+{{- /* First matching variant per section (empty dict = none). */ -}}
+{{- $cf := dict -}}
+{{- range $variant := $windows.consumer_features -}}
+{{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $variant "machine" $machine)) "1" -}}
+{{-     $cf = $variant -}}
+{{-     break -}}
+{{-   end -}}
+{{- end -}}
+{{- $hib := dict -}}
+{{- range $variant := $windows.hibernation -}}
+{{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $variant "machine" $machine)) "1" -}}
+{{-     $hib = $variant -}}
+{{-     break -}}
+{{-   end -}}
+{{- end -}}
+{{- $tb := dict -}}
+{{- range $variant := $windows.taskbar -}}
+{{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $variant "machine" $machine)) "1" -}}
+{{-     $tb = $variant -}}
+{{-     break -}}
+{{-   end -}}
+{{- end -}}
+
+{{- /* Every remaining section selects its winning variant generically. */ -}}
+{{- $sel := dict -}}
+{{- range $name, $variants := $windows -}}
+{{-   if or (eq $name "consumer_features") (eq $name "hibernation") (eq $name "taskbar") -}}{{- continue -}}{{- end -}}
+{{-   range $variant := $variants -}}
+{{-     if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $variant "machine" $machine)) "1" -}}
+{{-       $sel = merge $sel (dict $name $variant) -}}
+{{-       break -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+
+{{- with $cf }}
+  # --- Consumer features (HKLM policy) ---
+  # Original: absent
+  - name: DisableWindowsConsumerFeatures
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent
+      valueName: DisableWindowsConsumerFeatures
+      valueData:
+        DWord: {{ if .disable }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with $hib }}
+  # --- Hibernation: registry mirrors + the authoritative powercfg change ---
+  # Original: absent
+  - name: HibernateEnabledRegistry
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power
+      valueName: HibernateEnabled
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+  # Original: absent
+  - name: ShowHibernateOptionRegistry
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings
+      valueName: ShowHibernateOption
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+  - name: HibernatePowerState
+    type: Microsoft.DSC.Transitional/PowerShellScript
+    properties:
+      testScript: |
+        # hiberfil.sys file presence is the locale-independent indicator
+        # that hibernate is on (powercfg /a output is localized);
+        # the file is admin-visible and this document always runs elevated.
+        $desired = {{ if .enabled }}$true{{ else }}$false{{ end }}
+        return ([bool](Test-Path "$env:SystemDrive\hiberfil.sys") -eq $desired)
+      setScript: |
+        Set-Location $env:TEMP
+        powercfg /hibernate {{ if .enabled }}on{{ else }}off{{ end }} 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "powercfg /hibernate {{ if .enabled }}on{{ else }}off{{ end }} failed with exit code $LASTEXITCODE."
+            exit 1
+        }
+        if ([bool](Test-Path "$env:SystemDrive\hiberfil.sys") -ne {{ if .enabled }}$true{{ else }}$false{{ end }}) {
+            Write-Error "powercfg /hibernate did not leave hiberfil.sys in the desired state."
+            exit 1
+        }
+{{- end }}
+
+{{- with $tb }}
+  # --- Taskbar settings ---
+  # Original: 1
+  - name: TaskbarAlignment
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+      valueName: TaskbarAl
+      valueData:
+        DWord: {{ .taskbar_alignment }}
+  # Original: 2
+  - name: TaskbarSearchMode
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search
+      valueName: SearchboxTaskbarMode
+      valueData:
+        DWord: {{ .search_mode }}
+  # Original: 1
+  - name: TaskbarTaskViewButton
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+      valueName: ShowTaskViewButton
+      valueData:
+        DWord: {{ .show_task_view }}
+{{- end }}
+
+{{- with (index $sel "battery_percentage") }}
+  # --- Battery percentage in the system tray (HKCU) ---
+  # Original: absent
+  - name: BatteryPercentage
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+      valueName: IsBatteryPercentageEnabled
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "bing_search") }}
+  # --- Start menu web/Bing search off ---
+  # Original: absent
+  - name: DisableSearchBoxSuggestions
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer
+      valueName: DisableSearchBoxSuggestions
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "lock_screen") }}
+  # --- Lock screen skip ---
+  # NoLockScreen has been unreliable on recent Win11 builds; the value is
+  # harmless where unsupported — re-verify on the golden (VALIDATION.md).
+  # Original: absent
+  - name: NoLockScreen
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Personalization
+      valueName: NoLockScreen
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "game_mode") }}
+  # --- Game Mode ---
+  # Original: absent
+  - name: GameBarAllowAutoGameMode
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\GameBar
+      valueName: AllowAutoGameMode
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+  # Original: absent
+  - name: GameBarAutoGameModeEnabled
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\GameBar
+      valueName: AutoGameModeEnabled
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "hidden_files") }}
+  # --- Hidden files shown ---
+  # Original: 2
+  - name: ExplorerShowHiddenFiles
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+      valueName: Hidden
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "long_paths") }}
+  # --- Long paths > 260 chars (HKLM) ---
+  - name: LongPathsEnabled
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem
+      valueName: LongPathsEnabled
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "mouse_acceleration") }}
+  # --- Mouse acceleration ("Enhance pointer precision") off (HKCU) ---
+  # REG_SZ values, matching winutil's string-typed writes.
+  - name: MouseSpeed
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Control Panel\Mouse
+      valueName: MouseSpeed
+      valueData:
+        String: "{{ if .enabled }}1{{ else }}0{{ end }}"
+  - name: MouseThreshold1
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Control Panel\Mouse
+      valueName: MouseThreshold1
+      valueData:
+        String: "{{ if .enabled }}6{{ else }}0{{ end }}"
+  - name: MouseThreshold2
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Control Panel\Mouse
+      valueName: MouseThreshold2
+      valueData:
+        String: "{{ if .enabled }}10{{ else }}0{{ end }}"
+{{- end }}
+
+{{- with (index $sel "file_extensions") }}
+  # --- File extensions shown ---
+  # Original: 1
+  - name: HideFileExt
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+      valueName: HideFileExt
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "start_menu_recommendations") }}
+  # --- Start menu recommendations hidden ---
+  # Original: absent
+  - name: StartHideRecommendedSection
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\PolicyManager\current\device\Start
+      valueName: HideRecommendedSection
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+  # Original: absent
+  - name: EducationIsEducationEnvironment
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\PolicyManager\current\device\Education
+      valueName: IsEducationEnvironment
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+  # Original: absent
+  - name: ExplorerHideRecommendedSection
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer
+      valueName: HideRecommendedSection
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "sticky_keys") }}
+  # --- Sticky Keys popup off ---
+  # Original: 58
+  - name: StickyKeysFlags
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Control Panel\Accessibility\StickyKeys
+      valueName: Flags
+      valueData:
+        DWord: {{ if .disabled }}506{{ else }}58{{ end }}
+{{- end }}
+
+{{- with (index $sel "activity_history") }}
+  # --- Activity history / timeline; clipboard history kept ---
+  # Original: absent
+  - name: EnableActivityFeed
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System
+      valueName: EnableActivityFeed
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+  # Original: absent
+  - name: PublishUserActivities
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System
+      valueName: PublishUserActivities
+      valueData:
+        DWord: {{ if .disabled }}0{{ else }}1{{ end }}
+  # Original: absent
+  - name: UploadUserActivities
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System
+      valueName: UploadUserActivities
+      valueData:
+        DWord: {{ if .disabled }}0{{ else }}1{{ end }}
+{{- end }}
+
+{{- with (index $sel "end_task_on_taskbar") }}
+  # --- "End task" in taskbar right-click menus ---
+  # Original: absent
+  - name: TaskbarEndTask
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings
+      valueName: TaskbarEndTask
+      valueData:
+        DWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "wpbt") }}
+  # --- WPBT execution off: blocks vendor boot-time executables ---
+  # Original: absent
+  - name: DisableWpbtExecution
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager
+      valueName: DisableWpbtExecution
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "utc_hardware_clock") }}
+  # --- Hardware clock in UTC (HKLM, QWord per winutil); Linux dual-boot ---
+  # Original: absent
+  - name: RealTimeIsUniversal
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\TimeZoneInformation
+      valueName: RealTimeIsUniversal
+      valueData:
+        QWord: {{ if .enabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "background_apps") }}
+  # --- Store background apps off (HKCU) ---
+  # Original: absent
+  - name: GlobalUserDisabled
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications
+      valueName: GlobalUserDisabled
+      valueData:
+        DWord: {{ if .disabled }}1{{ else }}0{{ end }}
+{{- end }}
+
+{{- with (index $sel "explorer_autodiscovery") }}
+  # --- Explorer folder auto-discovery off (HKCU) ---
+  # The FolderType value is the durable desired state; pre-existing
+  # Bags/BagMRU views are deliberately NOT flushed.
+  # Original: absent
+  - name: ExplorerFolderType
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell
+      valueName: FolderType
+      valueData:
+        String: {{ if .disabled }}NotSpecified{{ else }}{{ fail "explorer_autodiscovery only supports disabled: true" }}{{ end }}
+{{- end }}
+
+{{- with (index $sel "right_click_menu") }}
+{{- if ne .classic true }}{{ fail "right_click_menu only supports classic: true" }}{{ end }}
+  # --- Classic (Win10) context menu (HKCU) ---
+  # The tweak IS the EMPTY DEFAULT value on InprocServer32; the Registry
+  # resource cannot express a default-value instance, so this is a
+  # script resource.
+  # No explorer restart: applies at the next logon.
+  # The WinUtilClassicContextMenu marker mirrors winutil so a
+  # manual winutil undo still recognizes ownership.
+  - name: ClassicContextMenu
+    type: Microsoft.DSC.Transitional/PowerShellScript
+    properties:
+      testScript: |
+        $clsid = 'Registry::HKEY_CURRENT_USER\Software\Classes\CLSID'
+        $legacyServer = "$clsid\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+        $workaround = "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}"
+        $desired = {{ if .classic }}$true{{ else }}$false{{ end }}
+        $ok = (Test-Path -LiteralPath $legacyServer) -and
+            [string]::IsNullOrEmpty((Get-Item -LiteralPath $legacyServer).GetValue(''))
+        if ($ok -and (Test-Path -LiteralPath $workaround)) {
+            $server = "$workaround\InprocServer32"
+            $ok = (Test-Path -LiteralPath $server) -and
+                [string]::IsNullOrEmpty((Get-Item -LiteralPath $server).GetValue(''))
+        }
+        return ($ok -eq $desired)
+      setScript: |
+        Set-Location $env:TEMP
+        $clsid = 'Registry::HKEY_CURRENT_USER\Software\Classes\CLSID'
+        New-Item -Path "$clsid\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}" -Name InprocServer32 -Value '' -Force | Out-Null
+        New-Item -Path "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}" -Force | Out-Null
+        Set-ItemProperty -LiteralPath "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}" -Name WinUtilClassicContextMenu -Value 1 -Type DWord
+        New-Item -Path "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}" -Name InprocServer32 -Value '' -Force | Out-Null
+{{- end }}
+
+{{- with (index $sel "location_tracking") }}
+  # --- Location tracking ---
+  - name: LocationConsent
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location
+      valueName: Value
+      valueData:
+        String: {{ if .disabled }}Deny{{ else }}Allow{{ end }}
+  - name: LocationSensorOverride
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\Overrides\{BFA794E4-F964-4FDB-90F6-51056BFE4B44}
+      valueName: SensorPermissionState
+      valueData:
+        DWord: {{ if .disabled }}0{{ else }}1{{ end }}
+  - name: LocationMapsAutoUpdate
+    type: Microsoft.Windows/Registry
+    properties:
+      keyPath: HKEY_LOCAL_MACHINE\SYSTEM\Maps
+      valueName: AutoUpdateEnabled
+      valueData:
+        DWord: {{ if .disabled }}0{{ else }}1{{ end }}
+  - name: LocationService
+    type: Microsoft.DSC.Transitional/PowerShellScript
+    properties:
+      testScript: |
+        $svc = Get-Service -Name lfsvc -ErrorAction SilentlyContinue
+        $disabled = ($null -ne $svc) -and ($svc.StartType -eq [System.ServiceProcess.ServiceStartMode]::Disabled)
+        return ($disabled -eq {{ if .disabled }}$true{{ else }}$false{{ end }})
+      setScript: |
+        Set-Location $env:TEMP
+        if (-not (Get-Service -Name lfsvc -ErrorAction SilentlyContinue)) {
+            Write-Error "lfsvc service not found."
+            exit 1
+        }
+        {{- if .disabled }}
+        Stop-Service -Name lfsvc -Force -ErrorAction SilentlyContinue
+        Set-Service -Name lfsvc -StartupType Disabled
+        {{- else }}
+        Set-Service -Name lfsvc -StartupType Manual
+        Start-Service -Name lfsvc -ErrorAction SilentlyContinue
+        {{- end }}
+        $svc = Get-Service -Name lfsvc -ErrorAction SilentlyContinue
+        $disabled = ($null -ne $svc) -and ($svc.StartType -eq [System.ServiceProcess.ServiceStartMode]::Disabled)
+        if ($disabled -ne {{ if .disabled }}$true{{ else }}$false{{ end }}) {
+            Write-Error "lfsvc could not be set to the desired startup type."
+            exit 1
+        }
+{{- end }}
+
+{{- with (index $sel "ntp") }}
+{{- if ne .enabled true }}{{ fail "ntp only supports enabled: true" }}{{ end }}
+  # --- NTP: use pool.ntp.org for NTP synchronization ---
+  - name: NtpPoolPeers
+    type: Microsoft.DSC.Transitional/PowerShellScript
+    properties:
+      testScript: |
+        $params = Get-ItemProperty 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -ErrorAction SilentlyContinue
+        return ([string]$params.NtpServer -eq 'pool.ntp.org,0x8' -and [string]$params.Type -eq 'NTP')
+      setScript: |
+        Set-Location $env:TEMP
+        Start-Service w32time -ErrorAction SilentlyContinue
+        w32tm /config /update /manualpeerlist:"pool.ntp.org,0x8" /syncfromflags:MANUAL 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "w32tm /config failed with exit code $LASTEXITCODE."
+            exit 1
+        }
+        Restart-Service w32time
+        # Best-effort: a transiently unreachable pool must not fail the resource.
+        w32tm /resync 2>&1 | Out-Null
+{{- end }}
+

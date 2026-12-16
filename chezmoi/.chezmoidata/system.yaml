@@ -1,0 +1,138 @@
+---
+# Windows native-resource state.
+# Single data source for the DSC v3 system document (dot_config/dsc/system.dsc.yaml.tmpl).
+#
+# Each section is a list of machine-gated variants. Same gate template and
+# tag semantics as packages.yaml (.chezmoitemplates/pkg-gate.txt):
+#   categories           : [cat, ...] — matches when the machine declares ANY of them
+#   form_factors         : [factor, ...]
+#   desktop_environments : [de, ...]
+# Every tag is optional; omitted = no constraint (matches every machine).
+#
+# General rule: this document owns Windows state expressible as DSC native
+# resources plus Transitional exceptions for states that require additional
+# scripting that must converge on machines with no WSL (therefore no Ansible);
+# Tweaks that upstream winutil already implements and maintains (telemetry,
+# services, OneDrive/Edge removal, ...) go to the winutil mechanism;
+# Everything left goes to Ansible roles.
+#
+# Availability beats purity here; revisit if the transitional
+# namespace grows real power-state natives.
+#   - Native DISM resources (OptionalFeatureList/FeatureOnDemandList) are
+#     dead under the Store-packaged DSC ("not supported when installed via Appx").
+#   - Microsoft.WinGet/Package fails in-document where direct CLI works.
+
+windows:
+  # --- Consumer features ---
+  # Promoted app installs and suggestions from Microsoft Store content.
+  # Windows default: false (absent)
+  consumer_features:
+    - disable: true
+
+  # --- Hibernation ---
+  # Meant for laptops as it saves what's in memory before turning 
+  # the PC off.
+  hibernation:
+    - enabled: false
+      form_factors: [desktop]
+    - enabled: true
+      form_factors: [laptop]
+
+  # --- Taskbar settings ---
+  # These land in HKEY_CURRENT_USER of the user running the apply.
+  # No explorer restart is applied, so values take effect at the next logon.
+  taskbar:
+      # TaskbarAl (0 = left-aligned, 1 = centered)
+      # Windows default: 1
+    - taskbar_alignment: 0
+      # SearchboxTaskbarMode (0 hidden, 1 icon, 2 box)
+      # Windows default: 1
+      search_mode: 0
+      # Windows default: 1
+      # ShowTaskViewButton (0 = hidden, 1 = shown)
+      show_task_view: 0
+
+  # --- UI/UX stuff ---
+  battery_percentage:
+    # Numeric battery % next to the tray icon.
+    - enabled: true
+      form_factors: [laptop]
+  bing_search:
+    # Blocks Bing/web results in Start-menu.
+    # Windows default: false (absent)
+    - disabled: true
+  lock_screen:
+    # Skips the lock screen on boot/wake. Unreliable on recent
+    # Win11 builds — re-verify on 25H2 before trusting (VALIDATION.md).
+    # Windows default: false (absent)
+    - disabled: true
+  hidden_files:
+    # Show hidden files in Explorer.
+    # Windows default: false
+    - enabled: true
+  file_extensions:
+    # Hide file extensions in Explorer.
+    # Windows default: true
+    - enabled: false
+  start_menu_recommendations:
+    # Hides the Start menu recommendations section.
+    # Side effect: also kills lock-screen Windows Spotlight.
+    # Windows default: false (absent)
+    - disabled: true
+  end_task_on_taskbar:
+    # "End task" entry in taskbar right-click menus.
+    # Windows default: false (absent)
+    - enabled: true
+  right_click_menu:
+    # Classic (Win10-style) context menu. Registry-only (see the script
+    # resource: the empty DEFAULT value is what the Registry resource
+    # cannot express). Applies at the next explorer restart / logon.
+    - classic: true
+
+  game_mode:
+    # Windows prioritizes gaming performance by allocating system resources 
+    # to games.
+    # Windows default: false (absent)
+    - enabled: true
+  sticky_keys:
+    # StickyKeys Flags 506 disables the 5x-Shift activation popup (58 default).
+    # Windows default: false (58)
+    - disabled: true
+  activity_history:
+    # Timeline activity feed/publish/upload off; clipboard history kept
+    # (EnableActivityFeed 1 mirrors winutil).
+    # Windows default: false (absent)
+    - disabled: true
+  location_tracking:
+    # lfsvc off + ConsentStore/location Deny + sensor override + map updates.
+    - disabled: true
+  wpbt:
+    # DisableWpbtExecution: block vendor boot-time executables.
+    # Windows default: false (absent)
+    - disabled: true
+  utc_hardware_clock:
+    # RealTimeIsUniversal: hardware clock in UTC (Linux dual-boot parity).
+    # Windows default: false (absent)
+    - enabled: true
+  background_apps:
+    # GlobalUserDisabled: Store apps cannot run in the background.
+    # Windows default: false (absent)
+    - disabled: true
+  explorer_autodiscovery:
+    # FolderType NotSpecified stops Explorer re-classifying folders.
+    # Pre-existing Bags/BagMRU views are NOT flushed; irrelevant 
+    # on fresh installs.
+    # Windows default: false (absent)
+    - disabled: true
+  long_paths:
+    # Win32 long-path support (> 260 chars) for Explorer.
+    - enabled: true
+  mouse_acceleration:
+    # "Enhance pointer precision" off (MouseSpeed 0, thresholds 0).
+    - enabled: false
+
+  # --- Replaces the default Windows NTP server (time.windows.com) with 
+  #     pool.ntp.org for improved time synchronization accuracy and reliability.
+  #     (winutil's fix is a Button and cannot run headlessly) ---
+  ntp:
+    - enabled: true

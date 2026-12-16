@@ -1,0 +1,56 @@
+# system DSC: {{ include "dot_config/dsc/system.dsc.yaml.tmpl" | sha256sum }}
+# system data: {{ include ".chezmoidata/system.yaml" | sha256sum }}
+
+# Unlike the packages document (per-package UAC prompts), the system 
+# document writes HKLM and drives DISM, so the WHOLE apply needs an
+# elevated token. When not already elevated, this script will relaunch via 
+# UAC once and wait for confirmation. The test lane runs over an elevated 
+# SSH session, so no prompt appears there; a cancelled UAC prompt fails 
+# the script loudly.
+#
+# Linux-only edits to the data/template also re-trigger this Windows script,
+# but the apply is an idempotent no-op on machines that already match.
+
+$ErrorActionPreference = 'Stop'
+
+$SystemDsc = "$env:USERPROFILE\.config\dsc\system.dsc.yaml"
+
+function Test-Admin {
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+if (-not (Get-Command dsc -ErrorAction SilentlyContinue)) {
+    throw "dsc not found on PATH. The pre-requisites hook must have installed DSC v3 first."
+}
+
+if (-not (Test-Path $SystemDsc)) {
+    throw "system.dsc.yaml not found at '$SystemDsc'. Has chezmoi applied the dotfiles yet?"
+}
+
+if (-not (Test-Admin)) {
+    Write-Host "system.dsc.yaml needs an elevated token - relaunching this script via UAC..."
+    Start-Process `
+        -FilePath (Get-Command pwsh).Source `
+        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath) `
+        -Verb RunAs `
+        -Wait
+    return
+}
+
+Write-Host "Applying Windows system state via DSC v3 ($SystemDsc)..."
+# `dsc config set` aborts at the first failing resource, but every applied
+# resource skips on the next try, so each retry makes progress past
+# transient failures. Persistent failures still throw after the final attempt.
+$maxAttempts = 3
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+    Write-Host "dsc config set attempt $attempt of $maxAttempts..."
+    dsc config set --file $SystemDsc
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($attempt -lt $maxAttempts) {
+        Write-Host "dsc config set attempt $attempt exited $LASTEXITCODE; retrying (converged resources skip on the next pass)."
+    }
+    else {
+        throw "dsc config set failed for system.dsc.yaml after $maxAttempts attempts (last exit code $LASTEXITCODE)."
+    }
+}
