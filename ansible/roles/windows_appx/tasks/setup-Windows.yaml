@@ -1,6 +1,11 @@
 ---
 # NOTE: it might be difficult to reinstall removed apps
-- name: Remove AppX bloatware packages
+- name: Stop Widgets processes before removal
+  ansible.windows.win_shell: Get-Process *Widget* -ErrorAction SilentlyContinue | Stop-Process -Force
+  changed_when: false
+  when: appx_widgets_packages | length > 0
+
+- name: Remove AppX bloatware and widgets packages
   ansible.windows.win_powershell:
     script: |
       param([string]$Selector)
@@ -38,7 +43,7 @@
       Write-Output $removed
     parameters:
       Selector: "{{ appx }}"
-  loop: "{{ appx_bloat_packages }}"
+  loop: "{{ appx_bloat_packages + appx_widgets_packages }}"
   loop_control:
     loop_var: appx
   register: appx_removal_results
@@ -47,7 +52,7 @@
   become_method: runas
   become_user: "{{ ansible_facts['user_id'] }}"
 
-- name: AppX bloatware removal summary
+- name: AppX bloatware and widgets removal summary
   ansible.builtin.debug:
     msg:
       - "Total packages checked: {{ appx_removal_results.results | length }}"

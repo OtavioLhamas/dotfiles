@@ -1,4 +1,9 @@
 ---
+appx_widgets_packages:
+  # The widgets AppX removal shares the deprovision mechanism with the bloat list.
+  - Microsoft.WidgetsPlatformRuntime
+  - MicrosoftWindows.Client.WebExperience
+
 appx_bloat_packages:
   - Microsoft.Microsoft3DViewer
   - Microsoft.BingSearch
