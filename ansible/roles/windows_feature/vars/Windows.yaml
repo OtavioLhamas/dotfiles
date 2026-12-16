@@ -1,6 +1,12 @@
 ---
-windows_optional_features_to_remove:
+windows_optional_features_to_enable:
+  - Microsoft-Hyper-V-All
+  # - WindowsMediaPlayer
   # - MediaPlayback
+  # - DirectPlay
+  # - LegacyComponents
+
+windows_optional_features_to_remove:
   # - MicrosoftWindowsPowerShellV2Root
   # - Microsoft-RemoteDesktopConnection
   - Recall

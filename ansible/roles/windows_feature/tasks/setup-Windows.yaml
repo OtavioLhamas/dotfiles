@@ -37,3 +37,49 @@
       - "Total features checked: {{ feature_removal_results.results | length }}"
       - "Features removed: {{ feature_removal_results.results | selectattr('changed') | list | length }}"
       - "Features already disabled: {{ feature_removal_results.results | rejectattr('changed') | list | length }}"
+
+- name: Enable Windows optional features
+  ansible.windows.win_powershell:
+    # Write-Error does NOT fail a win_powershell task
+    # `error_action: stop` upgrades error records to task failures,
+    # which the post-state verification below relies on for its loud-failure path.
+    error_action: stop
+    script: |
+      param([string]$FeatureName)
+
+      # NOTE: PowerShell variables are case-insensitive, so a param named $Feature
+      # would be overwritten by this assignment and Enable would receive the
+      # Get's return object as its feature name.
+      $feature = Get-WindowsOptionalFeature -Online -FeatureName $FeatureName -ErrorAction SilentlyContinue
+
+      # Pending states enable completes at the next user reboot.
+      # [string] casts dodge PS 5.1 enum quirks.
+      if ($feature -and [string]$feature.State -in @('Enabled', 'EnablePending', 'InstallPending')) {
+        Write-Output $false
+      } else {
+        Enable-WindowsOptionalFeature -Online -FeatureName $FeatureName -All -NoRestart -ErrorAction Stop | Out-Null
+        # DISM state reads are intermittently null in this PS 5.1 module context:
+        # empty reads are surfaced as a warning;
+        # a real non-desired state fails the task via `error_action: stop`
+        $afterState = [string](Get-WindowsOptionalFeature -Online -FeatureName $FeatureName -ErrorAction SilentlyContinue).State
+        if ([string]::IsNullOrWhiteSpace($afterState)) {
+          Write-Warning "post-enable state read returned empty for $FeatureName — convergence unverified (known PS 5.1 module read flake)"
+        } elseif ($afterState -notin @('Enabled', 'EnablePending', 'InstallPending')) {
+          Write-Error "Enable of $FeatureName did not converge: post-state '$afterState'"
+        }
+        Write-Output $true
+      }
+    parameters:
+      FeatureName: "{{ feature }}"
+  loop: "{{ windows_optional_features_to_enable | default([]) }}"
+  loop_control:
+    loop_var: feature
+  register: feature_enable_results
+  changed_when: feature_enable_results.output[0]
+
+- name: Windows optional features enable summary
+  ansible.builtin.debug:
+    msg:
+      - "Total features checked: {{ feature_enable_results.results | default([]) | length }}"
+      - "Features enabled: {{ feature_enable_results.results | default([]) | selectattr('changed') | list | length }}"
+      - "Features already enabled: {{ feature_enable_results.results | default([]) | rejectattr('changed') | list | length }}"
