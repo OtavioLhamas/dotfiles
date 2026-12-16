@@ -1,12 +1,10 @@
 ---
+# Ansible manages imperative/script set cross-provisioned from WSL.
+# DSC owns states for which it has a native resource (system.dsc.yaml)
+# Revisit the rest when DSC grows real natives for it (i.e. not Microsoft.DSC.Transitional).
 windows_roles:
   - windows_appx
   - windows_capability
-  - windows_consumer
   - windows_feature
-  - windows_shortcuts
-  - windows_startmenu
-  - windows_taskbar
-  - hibernation
-  - keymapp
+  - keymapp             # ZSA installer + USB driver pre-stage
   - nerdfonts

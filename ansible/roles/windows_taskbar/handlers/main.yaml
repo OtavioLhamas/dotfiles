@@ -1,3 +1,0 @@
----
-- name: Restart Windows Explorer
-  ansible.windows.win_shell: Stop-Process -Name explorer -Force
