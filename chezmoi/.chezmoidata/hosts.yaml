@@ -1,0 +1,24 @@
+---
+# Keep keys lowercase, hyphen-separated, no special characters, and 
+# 15-character limit.
+#
+# Entry schema:
+#   tags               : [tag, ...]
+#   form_factor        : desktop | laptop | server
+#   desktop_environment: optional; overwrites value derived from env at init
+#   display_server     : optional; overwrites value derived from env at init
+#   nix                : none (default) | home | nixos
+
+hosts:
+  carlsen-cachy:
+    tags: [personal, gaming, multimedia, development]
+    form_factor: desktop
+    nix: home
+  carlsen-win:
+    tags: [personal, gaming, multimedia, development]
+    form_factor: desktop
+    nix: none
+  tal-nix:
+    tags: []
+    form_factor: server
+    nix: nixos
