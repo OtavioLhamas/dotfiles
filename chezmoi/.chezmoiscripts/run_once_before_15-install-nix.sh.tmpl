@@ -1,9 +1,16 @@
 #!/bin/bash
-# One-time Nix (multi-user daemon) installation — Linux/WSL only.
-# Official installer: https://nixos.org/nix/install
+# Nix (multi-user daemon) installation.
 # flake: {{ includeTemplate "nix/flake.nix.tmpl" . | sha256sum }}
 
 set -euo pipefail
+
+# The test harness sets DOTFILES_TEST_NIX=0 for scenarios where Nix cannot run
+# Fedora cloud VMs ship SELinux enabled and the Nix installer refuses
+# (NixOS/nix#2374; the repo keeps SELinux relaxation document-only, not scripted).
+if [ "${DOTFILES_TEST_NIX:-1}" = "0" ]; then
+    echo "DOTFILES_TEST_NIX=0: skipping Nix installation for this scenario"
+    exit 0
+fi
 
 if command -v nix &>/dev/null; then
     echo "Nix already installed: $(nix --version)"
@@ -30,12 +37,6 @@ fi
 # Fedora's SELinux policy blocks the Nix daemon. If `home-manager switch`
 # fails with permission errors, apply the documented relaxation manually:
 #   https://nixos.org/manual/nix/stable/installation/installing-nix#selinux
-# This is intentionally NOT automated (open decision: document-only).
-
-# Flakes are still experimental in Nix 2.x: persist the feature flags.
-mkdir -p "$HOME/.config/nix"
-if ! grep -q 'experimental-features' "$HOME/.config/nix/nix.conf" 2>/dev/null; then
-    echo 'experimental-features = nix-command flakes' >> "$HOME/.config/nix/nix.conf"
-fi
+# At least for now, this is intentionally NOT automated.
 
 echo "Nix installation complete."

@@ -1,10 +1,4 @@
 #!/bin/bash
-# Home Manager activation — Linux/WSL only.
-# Runs after mise (mise wins PATH, rule 1) and before Ansible (Phase 3b).
-#
-# Change detection hashes the RENDERED flake files (includeTemplate), so a
-# re-render — including a machine-classification change — re-triggers the
-# switch. Hashing the raw .tmpl source would miss classification changes.
 # flake.nix: {{ includeTemplate "nix/flake.nix.tmpl" . | sha256sum }}
 # flake.lock: {{ include "nix/flake.lock" | sha256sum }}
 # common.nix: {{ includeTemplate "nix/home/common.nix.tmpl" . | sha256sum }}
@@ -13,6 +7,13 @@
 # configs.nix: {{ includeTemplate "nix/home/configs.nix.tmpl" . | sha256sum }}
 
 set -euo pipefail
+
+# Skip when the test harness declares the scenario nix-free
+# (see run_once_before_15-install-nix.sh.tmpl).
+if [ "${DOTFILES_TEST_NIX:-1}" = "0" ]; then
+    echo "DOTFILES_TEST_NIX=0: skipping Home Manager switch for this scenario"
+    exit 0
+fi
 
 # Source the daemon profile so `nix` / `home-manager` are on PATH even in
 # this non-login, non-interactive script context.
