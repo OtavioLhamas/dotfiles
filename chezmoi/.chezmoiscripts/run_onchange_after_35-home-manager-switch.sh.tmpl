@@ -22,21 +22,19 @@ if [ -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ]; then
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 fi
 
-if ! command -v home-manager &>/dev/null; then
-    echo "home-manager not found; installing it into the default Nix profile..."
-    nix profile install \
+# Invoke home-manager WITHOUT installing it into the default profile: on
+# Nix >= 2.18 a profile-installed home-manager conflicts with the
+# home-manager-path the generation itself installs. `nix run` sidesteps it.
+# After the first switch, home-manager is provided by the generation itself.
+echo "Running home-manager switch (flake: $NIX_DIR#{{ $.hostname }})..."
+if command -v home-manager &>/dev/null; then
+    home-manager switch \
         --experimental-features 'nix-command flakes' \
-        nixpkgs#home-manager
+        --flake "$NIX_DIR#{{ $.hostname }}"
+else
+    nix --extra-experimental-features 'nix-command flakes' run \
+        github:nix-community/home-manager/release-26.05 -- switch \
+        --flake "$NIX_DIR#{{ $.hostname }}"
 fi
-
-# The flake is chezmoi-DEPLOYED (rendered) to ~/nix — a plain directory,
-# so the git-tracked-files restriction does not apply. Nix copies it into
-# the store; no --impure needed (classification is baked in at render time).
-# The configuration is keyed by the hostname chezmoi rendered into the
-# flake — same value on both sides, no hardcoded machine name.
-echo "Running home-manager switch (flake: $NIX_DIR#{{ .chezmoi.hostname }})..."
-home-manager switch \
-    --experimental-features 'nix-command flakes' \
-    --flake "$NIX_DIR#{{ .chezmoi.hostname }}"
 
 echo "Home Manager generation applied."
