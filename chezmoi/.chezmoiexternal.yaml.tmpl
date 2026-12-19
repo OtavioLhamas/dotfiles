@@ -1,12 +1,12 @@
-# Chezmoi externals — dotfiles from external git repositories
+# dotfiles from external git repositories
 # Uses template conditionals based on machine classification
 # Requires Bitwarden-stored GitHub PAT for private repos
 
-{{ if has "work" .categories }}
+{{ if has "work" .tags }}
 {{ end }}
 
-{{ if has "gaming" .categories }}
+{{ if has "gaming" .tags }}
 {{ end }}
 
-{{ if has "development" .categories }}
+{{ if has "development" .tags }}
 {{ end }}

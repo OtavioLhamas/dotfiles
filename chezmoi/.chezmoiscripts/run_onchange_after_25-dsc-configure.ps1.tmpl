@@ -36,7 +36,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     }
 }
 
-{{- if and (eq .chezmoi.os "windows") (has "development" .categories) }}
+{{- if and (eq .chezmoi.os "windows") (has "development" .tags) }}
 $SourceDir = if ($env:CHEZMOI_SOURCE_DIR) { $env:CHEZMOI_SOURCE_DIR } else { Split-Path -Parent $PSScriptRoot }
 $VsConfig = Join-Path $SourceDir "Documents/dot_community.vsconfig"
 

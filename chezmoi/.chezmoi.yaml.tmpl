@@ -1,11 +1,39 @@
-{{ $categories := promptMultichoiceOnce
-    . "categories"
-    "Machine categories(s)"
-    (list "work" "personal" "gaming" "multimedia" "development")
+{{- /* Machine identity + classification.
+
+       `hostname_override` is used by the test-harness preseed, otherwise 
+       uses the OS hostname (.chezmoi.hostname). The resolved identity 
+       materializes as data.hostname, and every consumer reads $.hostname 
+       from then on.
+
+       The two keys are deliberately separate. If this template read and 
+       wrote the same key, the second `chezmoi init` would resolve 
+       identity from the previously materialized value instead of the OS, 
+       and a renamed machine would keep its stale identity forever.
+
+       Identities that don't declare a classification use the prompt flow.
+   */ -}}
+
+{{- /* .chezmoidata is not exposed as template data in this init context, 
+       so the registry is read with include + fromYaml.
+    */ -}}
+{{- $registry := include ".chezmoidata/hosts.yaml" | fromYaml -}}
+{{- $identity := index . "hostname_override" | default .chezmoi.hostname -}}
+{{- $entry := index $registry.hosts $identity -}}
+{{- $tags := list -}}
+{{- $formFactor := "" -}}
+{{- if $entry -}}
+{{-   $tags = index $entry "tags" | default (list) -}}
+{{-   $formFactor = index $entry "form_factor" -}}
+{{- else -}}
+{{-   $tags = promptMultichoiceOnce
+        . "tags"
+        "Machine tag(s)"
+        (list "work" "personal" "gaming" "multimedia" "development")
 -}}
-{{- $formFactor := promptChoiceOnce
-    . "form_factor" "Form factor"
-    (list "desktop" "laptop" "server") -}}
+{{-   $formFactor = promptChoiceOnce
+        . "form_factor" "Form factor"
+        (list "desktop" "laptop" "server") -}}
+{{- end -}}
 {{- $xdgDesktop := env "XDG_CURRENT_DESKTOP" | lower -}}
 {{- $de := "none" -}}
 {{- if contains "cosmic" $xdgDesktop -}}
@@ -24,6 +52,15 @@
 {{- else if eq $xdgSession "x11" -}}
 {{-   $ds = "x11" -}}
 {{- end -}}
+{{- /* Registry DE/DS pins outrank the env-derived values when present. */ -}}
+{{- if $entry -}}
+{{-   with index $entry "desktop_environment" -}}
+{{-     $de = . -}}
+{{-   end -}}
+{{-   with index $entry "display_server" -}}
+{{-     $ds = . -}}
+{{-   end -}}
+{{- end -}}
 
 scriptEnv:
     ANSIBLE_DIR: "{{ .chezmoi.workingTree }}/ansible"
@@ -32,13 +69,14 @@ scriptEnv:
     MISE_BIN: "{{ .chezmoi.homeDir }}/.local/bin/mise"
 
 data:
-    categories:
-{{ range $categories }}
+    tags:
+{{ range $tags }}
     - {{ . }}
 {{ end }}
     form_factor: {{ $formFactor }}
     desktop_environment: {{ $de }}
     display_server: {{ $ds }}
+    hostname: {{ $identity }}
 
 hooks:
     read-source-state:

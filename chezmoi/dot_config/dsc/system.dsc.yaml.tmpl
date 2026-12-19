@@ -1,8 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/dsc/schemas/v3/bundled/config/document.json
 # 
-# Registry resource facts (upstream reference, ms.date 2026-10-27; the
-# test/whatIf bullets below were only get-comparison behavior on the
-# 2026-11 VM runs — re-verify the installed DSC on the next Windows lane):
+# Registry resource facts (upstream reference, ms.date 2026-10-27):
 #   - keyPath uses long hive names (HKEY_LOCAL_MACHINE\... /
 #     HKEY_CURRENT_USER\...). PS-style drive paths ("HKLM:\...") are
 #     rejected ("Invalid hive:"); short names (HKLM\) are schema-valid,
@@ -10,15 +8,13 @@
 #   - valueData is a typed union ({ DWord: n } / { String: s } / { QWord: q }
 #     / ExpandString / MultiString / Binary); _exist defaults to true, so
 #     missing keys/values are created.
-#   - _exist: false removes the instance: with valueName → that value;
-#     without → the whole key (subkeys included). DSC routes such a set to
-#     the resource's Delete operation (it has no setHandlesExist).
-#     Deliberately unused in this document — provisioning is additive.
-#   - It cannot manage a key's DEFAULT value (the classic context menu needs
-#     an empty one) — such tweaks use the script resource below.
-#   - The resource now implements its own test capability (ACL-aware, plus
-#     whatIf); `dsc config test` still reports inDesiredState true with
-#     differingProperties [].
+#   - `_exist: false` removes the instance: no valueName removes the whole
+#     key and subkeys; with valueName just that value.
+#   - It cannot manage a key's DEFAULT value, use the script resource instead.
+#   - Implements its own test capability (ACL-aware, plus whatIf); 
+#     `dsc config test` reports inDesiredState true with differingProperties [].
+#     Only get-comparison behavior on the 2026-11 VM runs — re-verify the 
+#     installed DSC on the next Windows lane
 #
 # PowerShellScript resource facts (same contracts as packages.dsc.yaml):
 #   - testScript: the boolean written to output is the verdict.
@@ -33,9 +29,10 @@ resources:
 
 {{- $windows := .windows }}
 {{- $machine := dict
-     "categories" $.categories
+     "tags" $.tags
      "form_factor" $.form_factor
-     "desktop_environment" $.desktop_environment }}
+     "desktop_environment" $.desktop_environment
+     "hostname" $.hostname }}
 
 {{- /* First matching variant per section (empty dict = none). */ -}}
 {{- $cf := dict -}}

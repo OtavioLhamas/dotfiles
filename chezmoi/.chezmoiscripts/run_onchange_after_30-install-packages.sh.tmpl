@@ -7,7 +7,7 @@ set -euo pipefail
 DISTRO="{{ .chezmoi.osRelease.id }}"
 
 wanted_packages=()
-{{- $machine := dict "categories" $.categories "distro" .chezmoi.osRelease.id "form_factor" $.form_factor "desktop_environment" $.desktop_environment }}
+{{- $machine := dict "tags" $.tags "distro" .chezmoi.osRelease.id "form_factor" $.form_factor "desktop_environment" $.desktop_environment "hostname" $.hostname }}
 {{- range $pkg := .packages.linux }}
 {{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $pkg "machine" $machine)) "1" }}
 wanted_packages+=("{{ $pkg.name }}")

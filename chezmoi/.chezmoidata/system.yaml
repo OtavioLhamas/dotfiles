@@ -2,19 +2,21 @@
 # Windows native-resource state.
 # Single data source for the DSC v3 system document (dot_config/dsc/system.dsc.yaml.tmpl).
 #
-# Each section is a list of machine-gated variants. Same gate template and
-# tag semantics as packages.yaml (.chezmoitemplates/pkg-gate.txt):
-#   categories           : [cat, ...] — matches when the machine declares ANY of them
+# Each entry has an arbitrarily chosen control variable name (see the document template).
+# The variable can be declared multiple times with different values for different scenarios.
+# Entry schema:
+#   tags                 : [tag, ...]
 #   form_factors         : [factor, ...]
 #   desktop_environments : [de, ...]
-# Every tag is optional; omitted = no constraint (matches every machine).
+#   hosts                : [hostname, ...]
+# an omitted field means "no constraint" (renders on every matching machine).
 #
 # General rule: this document owns Windows state expressible as DSC native
 # resources plus Transitional exceptions for states that require additional
 # scripting that must converge on machines with no WSL (therefore no Ansible);
-# Tweaks that upstream winutil already implements and maintains (telemetry,
+# Tweaks that winutil already implements and maintains (telemetry,
 # services, OneDrive/Edge removal, ...) go to the winutil mechanism;
-# Everything left goes to Ansible roles.
+# Everything else goes to Ansible roles.
 #
 # Availability beats purity here; revisit if the transitional
 # namespace grows real power-state natives.

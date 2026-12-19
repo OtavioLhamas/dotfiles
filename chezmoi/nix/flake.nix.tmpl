@@ -2,9 +2,9 @@
 # outputs — the things it can build (here: Home Manager configurations)
 #
 # The flake produces ONE output: a Home Manager configuration keyed by the
-# machine's hostname (injected by chezmoi so no machine name is hardcoded),
-# activated with:
-#   home-manager switch --flake "$NIX_DIR#{{ .chezmoi.hostname }}"
+# machine's resolved identity (injected by chezmoi so no machine name is
+# hardcoded), activated with:
+#   home-manager switch --flake "$NIX_DIR#{{ $.hostname }}"
 
 {
   description = "Home Manager config for Otavio's machines";
@@ -31,29 +31,43 @@
   outputs = { self, nixpkgs, home-manager, ... }:
     let
       # `let ... in ...` binds local variables before the expression after
-      # `in`. This flake targets x86_64 Linux only.
-      system = "x86_64-linux";
+      # `in`. `system` is derived from chezmoi's arch (Go names):
+      # amd64 -> x86_64-linux, arm64 -> aarch64-linux, arm -> armv7l-linux.
+      system = "{{ if eq .chezmoi.arch "arm64" }}aarch64-linux{{ else if eq .chezmoi.arch "arm" }}armv7l-linux{{ else if eq .chezmoi.arch "386" }}i686-linux{{ else }}x86_64-linux{{ end }}";
 
-      # `legacyPackages` is the full, unfiltered package set — the shape
-      # homeManagerConfiguration expects.
-      pkgs = nixpkgs.legacyPackages.${system};
+      # Home Manager's package set. Only explicitly reviewed proprietary apps
+      # are allowed; all other unfree packages remain blocked by nixpkgs.
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg:
+          builtins.elem (nixpkgs.lib.getName pkg) [
+            "keymapp"
+            "obsidian"
+            "steam"
+            "steam-unwrapped"
+            "vivaldi"
+          ];
+      };
 
-      # Machine classification, injected by chezmoi at render time.
+      # Machine identity + classification, injected by chezmoi at render time.
+      # `hostname` is the resolved identity (declared override when present,
+      # else the OS hostname).
       machine = {
+        hostname = "{{ $.hostname }}";
         distro = "{{ .chezmoi.osRelease.id }}";
         formFactor = "{{ .form_factor }}";
         desktopEnvironment = "{{ .desktop_environment }}";
         displayServer = "{{ .display_server }}";
-        categories = [
-{{ range .categories }}          "{{ . }}"
+        tags = [
+{{ range .tags }}          "{{ . }}"
 {{ end }}        ];
       };
     in
     {
-      # One Home Manager configuration per machine, keyed by the hostname
-      # chezmoi renders in ({{ .chezmoi.hostname }}). Nothing is hardcoded:
+      # One Home Manager configuration per machine, keyed by the resolved
+      # identity chezmoi renders in ({{ $.hostname }}). Nothing is hardcoded:
       # each deployed flake carries exactly its own machine's entry.
-      homeConfigurations."{{ .chezmoi.hostname }}" = home-manager.lib.homeManagerConfiguration {
+      homeConfigurations."{{ $.hostname }}" = home-manager.lib.homeManagerConfiguration {
         # `inherit pkgs;` is shorthand for `pkgs = pkgs;`.
         inherit pkgs;
 

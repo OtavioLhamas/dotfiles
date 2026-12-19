@@ -1,39 +1,42 @@
-# System-package declarations — one flat list per OS with gating tags.
+---
 # Simple installs from default distro repos.
-# For anything requiring repo setup, GPG keys, or multi-step install — use Ansible.
 #
-# Every field is optional except name;
-# an omitted tag means "no constraint" (renders on every matching machine):
+# Entry schema:
 #   name                  : package name (linux) / resource instance name (windows)
-#   id                    : winget package identifier (windows only)
-#   categories            : [cat, ...] — renders when the machine declares ANY of them
-#   distros               : [distro, ...] — linux only; renders on these distros
+#   tags                  : [tag, ...]
+#   distros               : [distro, ...]
 #   form_factors          : [factor, ...]
 #   desktop_environments  : [de, ...]
+#   hosts                 : [hostname, ...]
+# Every field is optional except name;
+# an omitted field means "no constraint" (renders on every matching machine).
 #
-# Windows-only installer fields (shape drives the wrapper the template renders):
+# Windows-only installer fields:
+#   id       : winget package identifier
 #   scope    : winget --scope
 #   location : winget --location (raw PowerShell path expression, quoted as
-#              PowerShell wants); combined with `sentinel` for path-pinned
-#              wrapper with drift detection; without them the default-path
-#              wrapper is used (winget-list installed-check)
+#              PowerShell wants); combined with `sentinel` for drift detection; 
 #   sentinel : file expected under location (subpaths allowed, e.g. bin\app.exe)
-#   console  : <reason> — installer whose manifest forbids admin contexts
-#              (elevationProhibited); winget refuses ANY elevated token, so
-#              the wrapper DELEGATES to a one-shot scheduled task running
+#   console  : <reason> — for installers whose manifest forbids admin contexts
+#              (elevationProhibited); winget refuses any elevated token, so
+#              the wrapper delegates to a one-shot scheduled task running
 #              unelevated in the console session (Interactive logon type,
-#              Limited run level). Rendered LAST. Requires an active console
+#              Limited run level). Rendered last. Requires an active console
 #              session for the current user.
 
 packages:
   linux:
     - name: flameshot
       form_factors: [desktop, laptop]
-      categories: [personal]
+      tags: [personal]
 
   # Order respected on template render. Console-delegated entries render
-  # LAST regardless of position here — the template makes a second pass
-  # for them because `dsc config set` aborts at the first failing resource.
+  # last regardless of position here.
+  # PowerShell is intentionally NOT declared anywhere: winget resolves
+  # Microsoft.PowerShell to its Store MSIX package.
+  # The ps1 interpreter is pwsh, so a pwsh-less machine cannot even run
+  # the hook, so bootstrap.ps1 and .ensure-pre-requisites.ps1 install it
+  # from the official zip.
   windows:
 
     # scope   : supported;      default: machine
@@ -89,7 +92,7 @@ packages:
     # sentinel: firefox.exe
     - name: Firefox
       id: Mozilla.Firefox
-      categories: [personal]
+      tags: [personal]
 
     # scope   : supported;      default: user
     # location: supported;      default: %LOCALAPPDATA%\Programs\Obsidian
@@ -98,7 +101,7 @@ packages:
     #       The auto-update runs unelevated as the interactive user.
     - name: Obsidian
       id: Obsidian.Obsidian
-      categories: [personal]
+      tags: [personal]
 
     # scope   : supported;      default: user
     # location: supported;      default: %LOCALAPPDATA%\Vivaldi\Application
@@ -108,7 +111,7 @@ packages:
     #       and the auto-update runs unelevated as the interactive user.
     - name: Vivaldi
       id: Vivaldi.Vivaldi
-      categories: [personal]
+      tags: [personal]
 
     # scope   : supported;      default: user
     # location: supported;      default: %LOCALAPPDATA%\SumatraPDF
@@ -117,7 +120,7 @@ packages:
     #       The auto-update runs unelevated as the interactive user.
     - name: SumatraPDF
       id: SumatraPDF.SumatraPDF
-      categories: [personal]
+      tags: [personal]
       scope: user
       location: "\"C:\\Tools\\SumatraPDF\""
       sentinel: SumatraPDF.exe
@@ -127,13 +130,13 @@ packages:
     # sentinel: qbittorrent.exe
     - name: qBittorrent
       id: qBittorrent.qBittorrent
-      categories: [personal]
+      tags: [personal]
       location: "'C:\\Tools\\qBittorrent'"
       sentinel: qbittorrent.exe
 
     - name: Bitwarden
       id: Bitwarden.Bitwarden
-      categories: [personal]
+      tags: [personal]
 
     # --- multimedia ---
     # scope   : not supported;  default: user
@@ -141,7 +144,7 @@ packages:
     # sentinel: stremio.exe
     - name: Stremio
       id: Stremio.Stremio
-      categories: [multimedia]
+      tags: [multimedia]
 
     # --- development ---
     # scope   : not supported;  default: machine
@@ -149,7 +152,7 @@ packages:
     # sentinel: wezterm-gui.exe
     - name: WezTerm
       id: wez.wezterm
-      categories: [development]
+      tags: [development]
 
     # scope   : supported;      default: user
     # location: supported;      default: %LOCALAPPDATA%\Microsoft\WinGet\Packages\cURL.cURL_Microsoft.Winget.Source_8wekyb3d8bbwe
@@ -157,11 +160,11 @@ packages:
     #       Versioned extraction dir makes it impossible to pin a sentinel file. 
     - name: cURL
       id: cURL.cURL
-      categories: [development]
+      tags: [development]
 
     - name: VS Community
       id: Microsoft.VisualStudio.Community
-      categories: [development]
+      tags: [development]
 
     # --- gaming ---
     # scope   : not supported;  default: machine
@@ -169,18 +172,18 @@ packages:
     # sentinel: Steam.exe
     - name: Steam
       id: Valve.Steam
-      categories: [gaming]
+      tags: [gaming]
 
     # scope   : not supported;  default: user
     # location: supported;      default: %LOCALAPPDATA%\Programs\PrismLauncher
     # sentinel: prismlauncher.exe
+    # Hostname-gated to the Windows surface declared in hosts.yaml
+    # (phase 2 declared identity — the preseeded hostname_override resolves
+    # it on the lane); Steam stays gaming-tag-gated.
     - name: PrismLauncher
       id: PrismLauncher.PrismLauncher
-      categories: [gaming]
+      hosts: [carlsen-win]
 
-    # --- console-delegated: rendered LAST (second pass) ---
-    # Spotify — manifest is elevationProhibited: winget refuses ANY admin context.
-    # Delegates to a scheduled task running unelevated in the console session.
     - name: Spotify
       id: Spotify.Spotify
       console: winget manifest is elevationProhibited, refuses any admin context; installs unelevated via the console session

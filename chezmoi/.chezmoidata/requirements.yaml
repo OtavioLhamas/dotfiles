@@ -1,3 +1,4 @@
+---
 # Phase 1 — machine-wide native toolchains and dev libraries
 # Read by .ensure-pre-requisites.sh hook via yq.
 # These must be present before mise compiles language runtimes and native tools.
@@ -7,6 +8,7 @@
 # Debian variants also need `python3-debian` for `deb822_repository`;
 # `arch`/`cachyos` declare `python` explicitly as the safety net
 # for custom/minimal installs whose installer omitted it.
+
 linux:
   common:
     - gcc

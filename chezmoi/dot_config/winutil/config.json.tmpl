@@ -8,9 +8,10 @@
        ({{-) while a trailing newline stays.
    */ -}}
 {{- $machine := dict
-     "categories" $.categories
+     "tags" $.tags
      "form_factor" $.form_factor
-     "desktop_environment" $.desktop_environment }}
+     "desktop_environment" $.desktop_environment
+     "hostname" $.hostname }}
 {{- $keys := list }}
 {{- range $entry := .winutil.tweaks }}
 {{-   if eq (includeTemplate ".chezmoitemplates/pkg-gate.txt" (dict "entry" $entry "machine" $machine)) "1" }}

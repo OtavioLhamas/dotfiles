@@ -11,11 +11,15 @@
 # Plain registry preferences belong to the DSC system document instead
 # (.chezmoidata/system.yaml) so `dsc config test` can verify them.
 #
-# Same gate template and tag semantics as system.yaml
-# (.chezmoitemplates/pkg-gate.txt): first matching variant wins; an entry
-# may declare categories/form_factors/desktop_environments/distros.
+# Each key can be declared multiple times with different values for different scenarios.
+# Entry schema:
+#   tags                 : [tag, ...]
+#   form_factors         : [factor, ...]
+#   desktop_environments : [de, ...]
+#   hosts                : [hostname, ...]
+# an omitted field means "no constraint" (renders on every matching machine).
 #
-# Deliberately excluded (error on real machines):
+# Deliberately excluded (validate on real machines):
 #   - WPFTweaksDisableStoreSearch — icacls-deny on store.db, which does not
 #     exist until the Store app has been launched once (fresh installs fail).
 #   - WPFTweaksRemoveOneDrive — the leftover cleanup deletes DLLs under
@@ -45,4 +49,4 @@ winutil:
 
   # Edge debloat (policy registry) + force uninstall.
   - keys: [WPFTweaksEdgeDebloat, WPFTweaksRemoveEdge]
-    categories: [personal]
+    tags: [personal]

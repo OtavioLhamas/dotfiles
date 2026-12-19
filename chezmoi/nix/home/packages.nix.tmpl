@@ -16,16 +16,39 @@
   # can write [ htop ripgrep ] instead of [ pkgs.htop pkgs.ripgrep ].
   # Tools in mise remain out of this list.
   home.packages = with pkgs; [
+    htop
+    qbittorrent
+    rsync
+    zsh
     nerd-fonts.jetbrains-mono
     nerd-fonts.hack
+    pv
+  ] ++
+  # Server-form-factor machines get no GUI/terminal-emulator apps.
+  lib.optionals (machine.formFactor != "server") [
+    kitty
+    wezterm
+    vivaldi
+    keymapp
+    deskflow
+    obsidian
+  ] ++
+  # Host-specific: PrismLauncher is declared per machine (hostname gate),
+  # not per tag — only the CachyOS surface of carlsen gets it.
+  lib.optionals (machine.hostname == "carlsen-cachy") [
+    prismlauncher
+  ] ++
+  # Gaming-tag machines get the Steam client.
+  lib.optionals (machine.formFactor != "server" && builtins.elem "gaming" machine.tags) [
+    steam
   ] ++
   # `lib.optionals cond list` = list when cond is true, [ ] otherwise.
   # The rendered `machine.distro` is a plain string ("pop", "fedora", ...),
   # so this becomes a static Nix if/else at render time.
   lib.optionals (machine.distro == "fedora") [
-    # fedora-only user packages (Phase 2)
+    # fedora-only user packages
   ] ++
   lib.optionals (machine.distro == "cachyos") [
-    # cachyos-only user packages (Phase 2)
+    # cachyos-only user packages
   ];
 }

@@ -4,8 +4,8 @@ all:
     localhost:
       ansible_connection: local
   children:
-{{ range $cat := .categories }}
-    {{ $cat }}:
+{{ range $tag := .tags }}
+    {{ $tag }}:
       hosts:
         localhost:
 {{ end }}
@@ -16,3 +16,18 @@ all:
     {{ .desktop_environment }}:
       hosts:
         localhost:
+
+    {{ $.hostname }}:
+      hosts:
+        localhost:
+{{- /* Registry tags -> one children group each.
+       Only the resolved identity's entry contributes; nil-safe on miss. */ -}}
+{{- $registry := include ".chezmoidata/hosts.yaml" | fromYaml }}
+{{- $entry := index $registry.hosts $.hostname }}
+{{- with $entry }}
+{{-   range index . "tags" | default (list) }}
+    {{ . }}:
+      hosts:
+        localhost:
+{{-   end }}
+{{- end }}
