@@ -1,5 +1,5 @@
 ---
-- name: Install Spotify via Flatpak
+- name: Install Spotify via flatpak
   community.general.flatpak:
     name: com.spotify.Client
     state: present

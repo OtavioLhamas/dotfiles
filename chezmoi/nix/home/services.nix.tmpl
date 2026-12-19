@@ -2,15 +2,21 @@
 #
 # System services (docker daemon, flatpak remotes) stay on Ansible: they
 # need root and are not user-scoped. This file only declares services
-# running as the user (gpg-agent, etc.). Phase 3 migrates entries here.
+# running as the user.
+#
+# chezmoi owns every deployed file; this module only declares non-file user
+# state (systemd user units). It must never use home.file, xdg.configFile, 
+# or programs.<tool> for a chezmoi-managed tool.
 
 { config, pkgs, lib, machine, ... }:
 
 {
-  # gpg-agent: caches GPG passphrases. Declared but OFF by default —
-  # mkDefault makes this a low-priority value that any other module can
-  # override without mkForce. Enabled per-machine in Phase 3.
+  # gpg-agent: caches GPG passphrases.
   services.gpg-agent = {
     enable = lib.mkDefault false;
   };
+
+  # Add further user services only as they arise (syncthing, etc.).
+  # Compositor/DE user units stay out: DE config is deferred and chezmoi
+  # keeps any existing DE files.
 }

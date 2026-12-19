@@ -1,25 +1,30 @@
-# User-level configuration: dconf/GNOME settings, terminal config,
-# compositor settings, fonts. Migrated from Ansible roles in Phase 3.
+# User-level configuration: non-file settings/state only.
 #
-# WARN: chezmoi owns files (dot_bashrc, tool configs,
-# plugin lists inside tool configs). Home Manager here only owns
-# *state/settings* — dconf keys, session env — never a file chezmoi
-# already deploys.
+# WARN: Home Manager owns packages, services and *state* — it must NEVER 
+# own a config file chezmoi deploys. Do not enable file-producing options 
+# like home.file, xdg.configFile or programs.<tool> for tools whose config 
+# lives in the chezmoi source tree.
+#
+# Env vars are not here: mise's [env] table is the single source for
+# shared shell env (EDITOR, MANPAGER, ...). home.sessionVariables is
+# forbidden — nothing sources hm-session-vars.sh without HM owning shell
+# init, and it would duplicate mise.
+
 { config, pkgs, lib, machine, ... }:
 
 {
   # Make the user-level fonts installed from Nix visible to fontconfig.
+  # Nerd Font packages live in home.packages; this only enables
+  # the fontconfig integration.
   fonts.fontconfig.enable = true;
 
-  # --- Desktop environment settings ------------------------------
+  # --- Desktop environment settings ---
   # The rendered machine.desktopEnvironment is a plain string baked in by
   # chezmoi (.chezmoi.yaml.tmpl classifies it from XDG_CURRENT_DESKTOP).
 
-  # dconf.settings writes GNOME's settings database (gsettings). Declared
-  # only on GNOME machines; `mkIf` makes the whole block vanish (no
-  # empty dconf database churn) when the DE isn't GNOME.
+  # dconf.settings writes GNOME's settings database (gsettings).
+  # Declared only on GNOME machines; `mkIf` makes the whole block vanish 
+  # when the DE isn't GNOME.
   dconf.settings = lib.mkIf (machine.desktopEnvironment == "gnome") {
-    # GNOME settings migrated in Phase 3. Example shape:
-    # "org/gnome/desktop/interface" = { color-scheme = "prefer-dark"; };
   };
 }

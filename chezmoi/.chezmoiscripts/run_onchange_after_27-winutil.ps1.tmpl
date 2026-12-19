@@ -45,14 +45,15 @@ if (-not (Test-Path -LiteralPath $WinutilScript)) {
 }
 
 Write-Host "Running winutil $WinutilVersion headlessly with $ConfigPath..."
-# Winutil's startup unconditionally calls Clear-Host, whose pwsh built-in body
-# touches $Host.UI.RawUI.CursorPosition — that throws "Invalid handle" in a
-# console-less session (the SSH lane). Dynamic scoping makes this no-op
-# override visible inside winutil's script scope; the only upstream use of
-# Clear-Host is the cosmetic startup clear, and on an interactive terminal it
-# is cosmetic anyway.
+
+# Winutil's startup always calls Clear-Host, whose pwsh built-in body
+# touches $Host.UI.RawUI.CursorPosition. That throws "Invalid handle" in a
+# the SSH lane. Dynamic scoping makes the no-op override below visible 
+# inside winutil's script scope; the only upstream use of Clear-Host is the 
+# cosmetic startup clear, and on an interactive terminal it is cosmetic anyway.
 function Clear-Host { }
 & $WinutilScript -Config $ConfigPath
+
 if ($LASTEXITCODE -ne 0) {
     throw "winutil headless run failed with exit code $LASTEXITCODE (see its log under $env:LOCALAPPDATA\winutil\logs)."
 }
