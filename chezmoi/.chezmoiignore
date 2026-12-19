@@ -13,8 +13,11 @@ Documents/*
 {{- if eq .chezmoi.os "windows" }}
 .chezmoiscripts/*.sh
 .chezmoiscripts/*.sh.tmpl
-dot_bashrc
-dot_zshenv
-dot_config/external_fish
+.bashrc
+.zshenv
+.config/fish/**
+.config/htop/**
+.config/nix/**
+.config/zsh/**
 nix/**
 {{- end }}
